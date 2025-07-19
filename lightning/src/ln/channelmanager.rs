@@ -20976,7 +20976,9 @@ fn reconcile_pending_htlcs_with_monitor(
 
 #[cfg(test)]
 mod tests {
+	use crate::chain::transaction::OutPoint;
 	use crate::events::{ClosureReason, Event, HTLCHandlingFailureType};
+	use crate::ln::channelmanager::{ClaimableHTLC, HTLCPreviousHopData, MppPart, OnionPayload};
 	use crate::ln::channelmanager::{
 		create_recv_pending_htlc_info, inbound_payment, InterceptId, PaymentId,
 		RecipientOnionFields,
@@ -20993,9 +20995,63 @@ mod tests {
 	use crate::util::config::{ChannelConfig, ChannelConfigUpdate};
 	use crate::util::errors::APIError;
 	use crate::util::test_utils;
+	use bitcoin::hashes::Hash as _;
 	use bitcoin::secp256k1::ecdh::SharedSecret;
 	use bitcoin::secp256k1::{PublicKey, Secp256k1, SecretKey};
+	use bitcoin::Txid;
 	use core::sync::atomic::Ordering;
+
+	fn claimable_htlc(channel_id_byte: u8, htlc_id: u64, cltv_expiry: u32) -> ClaimableHTLC {
+		let txid = Txid::from_slice(&[channel_id_byte; 32]).unwrap();
+		ClaimableHTLC {
+			mpp_part: MppPart {
+				prev_hop: HTLCPreviousHopData {
+					prev_outbound_scid_alias: 0,
+					user_channel_id: None,
+					htlc_id,
+					incoming_packet_shared_secret: [0; 32],
+					phantom_shared_secret: None,
+					trampoline_shared_secret: None,
+					blinded_failure: None,
+					channel_id: ChannelId::from_bytes([channel_id_byte; 32]),
+					outpoint: OutPoint { txid, index: 0 },
+					counterparty_node_id: None,
+					cltv_expiry: Some(cltv_expiry),
+				},
+				cltv_expiry,
+				value: 1_000,
+				sender_intended_value: 1_000,
+				timer_ticks: 0,
+				total_value_received: None,
+			},
+			onion_payload: OnionPayload::Invoice { _legacy_hop_data: None },
+			counterparty_skimmed_fee_msat: None,
+		}
+	}
+
+	#[test]
+	fn claimable_htlcs_sort_by_source_not_cltv() {
+		let mut htlcs = vec![
+			claimable_htlc(2, 0, 40),
+			claimable_htlc(1, 1, 60),
+			claimable_htlc(1, 0, 80),
+		];
+
+		htlcs.sort();
+
+		let sources = htlcs
+			.iter()
+			.map(|htlc| (htlc.mpp_part.prev_hop.channel_id, htlc.mpp_part.prev_hop.htlc_id))
+			.collect::<Vec<_>>();
+		assert_eq!(
+			sources,
+			vec![
+				(ChannelId::from_bytes([1; 32]), 0),
+				(ChannelId::from_bytes([1; 32]), 1),
+				(ChannelId::from_bytes([2; 32]), 0),
+			]
+		);
+	}
 
 	#[test]
 	#[rustfmt::skip]
