@@ -238,7 +238,7 @@ pub struct CommonOpenChannelFields {
 
 impl CommonOpenChannelFields {
 	/// The [`ChannelParameters`] for this channel.
-	pub fn channel_parameters(&self) -> ChannelParameters {
+	pub fn channel_parameters(&self, channel_reserve_satoshis: Option<u64>) -> ChannelParameters {
 		ChannelParameters {
 			dust_limit_satoshis: self.dust_limit_satoshis,
 			max_htlc_value_in_flight_msat: self.max_htlc_value_in_flight_msat,
@@ -246,6 +246,7 @@ impl CommonOpenChannelFields {
 			commitment_feerate_sat_per_1000_weight: self.commitment_feerate_sat_per_1000_weight,
 			to_self_delay: self.to_self_delay,
 			max_accepted_htlcs: self.max_accepted_htlcs,
+			channel_reserve_satoshis,
 		}
 	}
 }
@@ -269,6 +270,11 @@ pub struct ChannelParameters {
 	pub to_self_delay: u16,
 	/// The maximum number of pending HTLCs towards the channel initiator.
 	pub max_accepted_htlcs: u16,
+	/// The minimum value unencumbered by HTLCs for the channel initiator to keep in the channel.
+	///
+	/// This is `Some` for v1 `open_channel` messages and `None` for v2 `open_channel2`
+	/// messages, which do not carry a counterparty-selected channel reserve.
+	pub channel_reserve_satoshis: Option<u64>,
 }
 
 /// An [`open_channel`] message to be sent to or received from a peer.
